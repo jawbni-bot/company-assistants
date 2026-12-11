@@ -262,9 +262,14 @@ a{color:#1f6f5c}
     return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
   }
 
-  function askText(roleId, req, prev, ctx) {
+  function askText(roleId, req, prev, ctx, hasImage) {
     var head = ctx ? "المحادثة حتى دابا:\n" + ctx + "\n\n" : "";
+    var imgNote = hasImage ? "\n\n(المستخدم صيفط صورة مرفقة فهاد الرسالة.)" : "";
     if (roleId === "plan") {
+      if (hasImage) {
+        return head + "رسالة المستخدم الجديدة: " + req + imgNote +
+          "\n\nشوف الصورة ووصفها بالتفصيل فجوابك: شنو فيها، النص المكتوب فيها إلا كان، الألوان، وأي تفاصيل مهمة. ومن بعد وزّع المهام على الفريق.";
+      }
       return head + "رسالة المستخدم الجديدة: " + req + "\n\nكتب رسالتك للفريق: شكون كيدير شنو، وشنو غادي تكون النتيجة.";
     }
     if (roleId === "research") {
@@ -525,7 +530,7 @@ a{color:#1f6f5c}
       var ctx = transcript(8);
       addTyping(role, label + " · " + (i + 1) + "/" + ids.length);
       var step = i + 1;
-      callModel(role.sys, askText(role.id, req, prev, ctx), {
+      callModel(role.sys, askText(role.id, req, prev, ctx, !!(opts.image && i === 0)), {
         first: i === 0,
         image: i === 0 ? opts.image : null,
         search: role.id === "research",
