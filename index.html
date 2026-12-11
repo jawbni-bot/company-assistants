@@ -125,6 +125,8 @@ a{color:#1f6f5c}
   var busy = false;
   var stopped = false;
 
+  var LANG_RULE = "قاعدة صارمة ما تتخالفش: كتب الجواب كامل بالدارجة المغربية من أول كلمة حتى آخر كلمة. ممنوع الإنجليزية والفرنسية، حتى فالعناوين وحتى فالكلمة الأولى. أسماء الأدوات والتقنيات (Muse، opencode، TikTok، CapCut) كتبهم كيما هوما. إلا بديتي بإنجليزية ولا بفرنسية، الجواب كيتحسب غالط.";
+
   function getKey() {
     try {
       var k = window.localStorage.getItem(KEY_STORE);
@@ -317,6 +319,7 @@ a{color:#1f6f5c}
   }
 
   function callModel(sys, user, opts, onDone, onFail) {
+    sys = LANG_RULE + "\n\n" + sys;
     var key = getKey();
     var round = 0;
     var first = !!opts.first;
