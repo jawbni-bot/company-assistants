@@ -228,36 +228,52 @@ a{color:#1f6f5c}
 
   function callModel(sys, user, first, onDone, onFail) {
     var key = getKey();
-    var attempt = 0;
-    function tryNext() {
-      if (stopped) { onFail({ kind: "stop" }); return; }
-      if (attempt >= MODELS.length) { onFail({ kind: "all" }); return; }
-      var mi = (modelIdx + attempt) % MODELS.length;
-      var model = MODELS[mi];
-      attempt++;
-      var gen = { temperature: 0.8, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } };
-      var body = {
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: gen
-      };
-      var url, headers;
-      if (key) {
-        url = API + model + ":generateContent";
-        headers = { "Content-Type": "application/json", "x-goog-api-key": key };
-      } else {
-        url = PROXY + "/gen?model=" + encodeURIComponent(model);
-        headers = { "Content-Type": "application/json" };
+    var round = 0;
+
+    function runRound() {
+      var attempt = 0;
+
+      function tryNext() {
+        if (stopped) { onFail({ kind: "stop" }); return; }
+        if (attempt >= MODELS.length) {
+          if (round < 1) {
+            round++;
+            window.setTimeout(runRound, 18000);
+            return;
+          }
+          onFail({ kind: "all" });
+          return;
+        }
+        var mi = (modelIdx + attempt) % MODELS.length;
+        var model = MODELS[mi];
+        attempt++;
+        var gen = { temperature: 0.8, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } };
+        var body = {
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: gen
+        };
+        var url, headers;
+        if (key) {
+          url = API + model + ":generateContent";
+          headers = { "Content-Type": "application/json", "x-goog-api-key": key };
+        } else {
+          url = PROXY + "/gen?model=" + encodeURIComponent(model);
+          headers = { "Content-Type": "application/json" };
+        }
+        var ms = (first && round === 0 && attempt === 1) ? FIRST_TRY_MS : PER_TRY_MS;
+        postTo(url, headers, body, ms, function (raw) {
+          var r = extract(raw);
+          if (r.err) { tryNext(); return; }
+          modelIdx = mi;
+          onDone(r.text, model);
+        }, function () { tryNext(); });
       }
-      var ms = (first && attempt === 1) ? FIRST_TRY_MS : PER_TRY_MS;
-      postTo(url, headers, body, ms, function (raw) {
-        var r = extract(raw);
-        if (r.err) { tryNext(); return; }
-        modelIdx = mi;
-        onDone(r.text, model);
-      }, function () { tryNext(); });
+
+      tryNext();
     }
-    tryNext();
+
+    runRound();
   }
 
   function esc(s) {
@@ -406,7 +422,7 @@ a{color:#1f6f5c}
       removeTyping();
       results[role.id] = text;
       addMsg(role, text, step, role.id === "final");
-      window.setTimeout(function () { onDone(true); }, 350);
+      window.setTimeout(function () { onDone(true); }, 1200);
     }, function (err) {
       removeTyping();
       if (err.kind === "stop") { onDone(false); return; }
