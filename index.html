@@ -294,7 +294,10 @@ a{color:#1f6f5c}
   function extract(text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { return { err: "رد غير مفهوم." }; }
-    if (data.error) return { err: data.error.message || "خطأ", code: data.error.code };
+    if (data.error) {
+      if (typeof data.error === "string") return { err: data.error, fatal: true };
+      return { err: data.error.message || "خطأ", code: data.error.code };
+    }
     if (data.promptFeedback && data.promptFeedback.blockReason) return { err: "المحرك رفض الطلب." };
     var cands = data.candidates || [];
     if (!cands.length) return { err: "ما كاينش جواب." };
@@ -354,6 +357,7 @@ a{color:#1f6f5c}
         var ms = (first && round === 0 && attempt === 1) ? FIRST_TRY_MS : PER_TRY_MS;
         postTo(url, headers, body, ms, function (raw) {
           var r = extract(raw);
+          if (r.fatal) { onFail({ kind: "fatal", msg: r.err }); return; }
           if (r.err) { tryNext(); return; }
           modelIdx = mi;
           onDone(r.text, r.sources || [], model);
@@ -496,7 +500,8 @@ a{color:#1f6f5c}
         window.setTimeout(next, 900);
       }, function (err) {
         removeTyping();
-        if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. تسنى شوية وعاود.");
+        if (err.kind === "fatal") addErr(role, "الموقع وصل للحد ديالو فهاد الساعة. تسنى شوية وعاود، ولا حط مفتاحك فالإعدادات.");
+        else if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. الموديلات المجانية مزحومة، تسنى شوية وعاود.");
         done();
       });
     }
@@ -512,7 +517,8 @@ a{color:#1f6f5c}
       done();
     }, function (err) {
       removeTyping();
-      if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. تسنى شوية وعاود.");
+      if (err.kind === "fatal") addErr(role, "الموقع وصل للحد ديالو فهاد الساعة. تسنى شوية وعاود، ولا حط مفتاحك فالإعدادات.");
+      else if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. الموديلات المجانية مزحومة، تسنى شوية وعاود.");
       done();
     });
   }
