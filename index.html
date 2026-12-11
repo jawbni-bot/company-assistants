@@ -54,6 +54,9 @@ button.small{padding:9px 12px;min-height:38px;font-size:14px}
 .typing .dot:nth-child(3){animation-delay:.4s}
 @keyframes bl{0%,60%,100%{opacity:.25}30%{opacity:1}}
 .copybar{margin:10px 0 0}
+.srcs{margin-top:10px;border-top:1px solid #eee9e2;padding-top:7px}
+.srch{font-size:12px;color:#6d6a64;margin:0 0 4px}
+.srcs a{display:block;font-size:13px;line-height:1.5;color:#1f6f5c;word-break:break-all;margin:2px 0}
 .note{color:#6d6a64;font-size:13px;line-height:1.6;margin:14px 0 0}
 details summary{cursor:pointer;font-weight:600;font-size:14px;color:#4a463f}
 input[type=text]{width:100%;font:14px/1.4 inherit;padding:10px;border:1px solid #cfc9c0;border-radius:8px;background:#fbfaf8}
@@ -82,6 +85,7 @@ a{color:#1f6f5c}
 
   <div class="chat" id="chat"></div>
 
+  <p class="note">اللي كتكتبو كيتصيفط لـ Google Gemini، وملّي كيخدم الباحث كيتصيفط حتى للبحث فجوجل. كلشي هنا مسودة: الموقع ما كينشر والو بوحدو، النشر كيبقى بيدك.</p>
   <p class="note">كل الأدوار كيشغّلها نفس المحرك (موديلات Gemini المجانية). Muse وopencode كيبانو هنا كأدوار فالفريق، ماشي كيتصلو بحسابك ولا كيصدرو فيديو ولا كيخدمو الكود بوحدهم.</p>
 
   <details class="roster card" id="rosterbox">
@@ -142,7 +146,7 @@ a{color:#1f6f5c}
     },
     research: {
       id: "research", name: "الباحث", color: "#2b6cb0", av: "ب",
-      sys: "أنت الباحث فالفريق. كتكتب رسالة فگروب الفريق كتجاوب فيها المدير، وكتخاطب الكاتب بالسمية فاش كتعطيه الحقائق. كتجمع الحقائق والأرقام والمعلومات اللي كتحتاجها المهمة، وإلا ما كنتيش متأكد من شي معلومة قولها بصراحة. بالدارجة، نقاط قصيرة."
+      sys: "أنت الباحث فالفريق. كتكتب رسالة فگروب الفريق كتجاوب فيها المدير، وكتخاطب الكاتب بالسمية فاش كتعطيه الحقائق. عندك بحث فجوجل: كتقلب على المعلومة وكتكتب غير اللي تأكدت منه من المصادر اللي فتحت. ما تخترعش روابط ولا مصادر. إلا ما لقيتيش، قولها بصراحة. بالدارجة، نقاط قصيرة."
     },
     write: {
       id: "write", name: "الكاتب", color: "#7b4fa8", av: "ك",
@@ -298,13 +302,22 @@ a{color:#1f6f5c}
     var out = "";
     for (var i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) out += parts[i].text;
     out = out.replace(/^\s+|\s+$/g, "");
+    var sources = [];
+    var gm = cands[0].groundingMetadata || {};
+    var chunks = gm.groundingChunks || [];
+    for (var j = 0; j < chunks.length; j++) {
+      var w = chunks[j].web || {};
+      if (w.uri && w.uri.indexOf("http") === 0) sources.push({ title: w.title || w.uri, uri: w.uri });
+    }
     if (!out) return { err: "الجواب خاوي." };
-    return { text: out };
+    return { text: out, sources: sources };
   }
 
-  function callModel(sys, user, first, onDone, onFail) {
+  function callModel(sys, user, opts, onDone, onFail) {
     var key = getKey();
     var round = 0;
+    var first = !!opts.first;
+    var note = opts.note || function () {};
 
     function runRound() {
       var attempt = 0;
@@ -312,7 +325,12 @@ a{color:#1f6f5c}
       function tryNext() {
         if (stopped) { onFail({ kind: "stop" }); return; }
         if (attempt >= MODELS.length) {
-          if (round < 1) { round++; window.setTimeout(runRound, 12000); return; }
+          if (round < 1) {
+            round++;
+            note("المحرك مزحوم، كنينتظرو…");
+            window.setTimeout(runRound, 15000);
+            return;
+          }
           onFail({ kind: "all" });
           return;
         }
@@ -324,6 +342,7 @@ a{color:#1f6f5c}
           contents: [{ role: "user", parts: [{ text: user }] }],
           generationConfig: { temperature: 0.8, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } }
         };
+        if (opts.search) body.tools = [{ google_search: {} }];
         var url, headers;
         if (key) {
           url = API + model + ":generateContent";
@@ -337,7 +356,7 @@ a{color:#1f6f5c}
           var r = extract(raw);
           if (r.err) { tryNext(); return; }
           modelIdx = mi;
-          onDone(r.text, model);
+          onDone(r.text, r.sources || [], model);
         }, function () { tryNext(); });
       }
 
@@ -375,6 +394,13 @@ a{color:#1f6f5c}
     scrollDown();
   }
 
+  function setTypingNote(text) {
+    var t = $("typing");
+    if (!t) return;
+    var s = t.getElementsByClassName("step")[0];
+    if (s) s.textContent = text;
+  }
+
   function removeTyping() {
     var t = $("typing");
     if (t && t.parentNode) t.parentNode.removeChild(t);
@@ -396,10 +422,18 @@ a{color:#1f6f5c}
     else { try { window.prompt("انسخ النتيجة من هنا:", text); } catch (e2) {} }
   }
 
-  function addMsg(role, text, label, withCopy) {
+  function addMsg(role, text, label, withCopy, sources) {
     var div = document.createElement("div");
     div.className = "msg" + (withCopy ? " final" : "");
-    var extra = withCopy ? '<div class="copybar"><button type="button" class="small ghost copy">انسخ النتيجة</button></div>' : "";
+    var extra = "";
+    if (sources && sources.length) {
+      extra += '<div class="srcs"><div class="srch">المصادر اللي ترجعو من البحث:</div>';
+      for (var k = 0; k < sources.length && k < 6; k++) {
+        extra += '<a href="' + esc(sources[k].uri) + '" target="_blank" rel="noopener">' + esc(trim(sources[k].title, 60)) + "</a>";
+      }
+      extra += "</div>";
+    }
+    if (withCopy) extra += '<div class="copybar"><button type="button" class="small ghost copy">انسخ النتيجة</button></div>';
     div.innerHTML = '<div class="av" style="background:' + role.color + '">' + esc(role.av) + '</div>' +
       '<div class="col"><div class="who"><b>' + esc(role.name) + '</b> <span class="step">' + esc(label || "") + ' · ' + clock() +
       '</span></div><div class="bubble">' + mdToHtml(text) + extra + '</div></div>';
@@ -449,10 +483,15 @@ a{color:#1f6f5c}
       var isLast = (i === ids.length - 1);
       var ctx = transcript(8);
       addTyping(role, label + " · " + (i + 1) + "/" + ids.length);
-      callModel(role.sys, askText(role.id, req, prev, ctx), i === 0, function (text) {
+      var step = i + 1;
+      callModel(role.sys, askText(role.id, req, prev, ctx), {
+        first: i === 0,
+        search: role.id === "research",
+        note: function (m) { setTypingNote(m + " " + step + "/" + ids.length); }
+      }, function (text, sources) {
         removeTyping();
         prev[role.id] = text;
-        addMsg(role, text, label + " " + (i + 1) + "/" + ids.length, isLast);
+        addMsg(role, text, label + " " + step + "/" + ids.length, isLast, sources);
         i++;
         window.setTimeout(next, 900);
       }, function (err) {
@@ -467,9 +506,9 @@ a{color:#1f6f5c}
   function runDirect(roleId, req, done) {
     var role = ROLES[roleId];
     addTyping(role, "جواب مباشر");
-    callModel(role.sys, directText(roleId, req, transcript(8)), false, function (text) {
+    callModel(role.sys, directText(roleId, req, transcript(8)), { first: false, search: roleId === "research", note: setTypingNote }, function (text, sources) {
       removeTyping();
-      addMsg(role, text, "جواب مباشر", true);
+      addMsg(role, text, "جواب مباشر", true, sources);
       done();
     }, function (err) {
       removeTyping();
@@ -497,7 +536,7 @@ a{color:#1f6f5c}
     if (!queue.length) { setBusy(false); return; }
     var msg = queue.shift();
     setBusy(true);
-    addUser(msg.text, false);
+    if (!msg.shown) addUser(msg.text, false);
     history.push({ who: "me", text: msg.text });
 
     var direct = findAddressee(msg.text);
@@ -516,7 +555,7 @@ a{color:#1f6f5c}
     showErr("");
     if (text.length < 2) { showErr("كتب رسالة الأول."); return; }
     el.value = "";
-    queue.push({ text: text });
+    queue.push({ text: text, shown: busy });
     if (busy) addUser(text, true);
     pump();
   }
