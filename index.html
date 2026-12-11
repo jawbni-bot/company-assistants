@@ -125,7 +125,7 @@ a{color:#1f6f5c}
   var busy = false;
   var stopped = false;
 
-  var LANG_RULE = "قاعدة صارمة ما تتخالفش: كتب الجواب كامل بالدارجة المغربية من أول كلمة حتى آخر كلمة. ممنوع الإنجليزية والفرنسية، حتى فالعناوين وحتى فالكلمة الأولى. أسماء الأدوات والتقنيات (Muse، opencode، TikTok، CapCut) كتبهم كيما هوما. إلا بديتي بإنجليزية ولا بفرنسية، الجواب كيتحسب غالط.";
+  var LANG_RULE = "قاعدة صارمة ما تتخالفش: كتب الجواب كامل بالدارجة المغربية من أول كلمة حتى آخر كلمة، بحال هاد المثال: «ها الفكرة، غادي نبداو بلقطة قريبة، ومن بعد نوسعو الشاشة». ممنوع الإنجليزية، ممنوع الفرنسية، وممنوع الفصحى (ماشي «سأقدم لكم» ولا «بناءً على»). كتب: «غادي»، «كنديرو»، «بغيتي»، «ها»، «دابا»، «واخا». أسماء الأدوات والتقنيات (Muse، opencode، TikTok، CapCut) كتبهم كيما هوما. أول كلمة خاصها تكون دارجة.";
 
   function getKey() {
     try {
@@ -306,6 +306,7 @@ a{color:#1f6f5c}
     var parts = (cands[0].content && cands[0].content.parts) || [];
     var out = "";
     for (var i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) out += parts[i].text;
+    out = out.replace(/^[\s\S]*?<\/think>/i, "").replace(/^[\s\S]*?<\/thinking>/i, "");
     out = out.replace(/^\s+|\s+$/g, "");
     var sources = [];
     var gm = cands[0].groundingMetadata || {};
