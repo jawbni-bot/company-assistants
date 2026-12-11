@@ -79,7 +79,7 @@ a{color:#1f6f5c}
       <button id="run" type="button">صيفط</button>
       <button id="stop" type="button" class="ghost" style="display:none">وقف</button>
     </div>
-    <p class="hint" id="hint">كتب رسالة وكل الفريق كيجاوب. ومن بعد تقدر تكمل تحاور: كتب رسالة أخرى، ولا سمّي شي واحد («الباحث، ...») وهو كيجاوبك بوحدو.</p>
+    <p class="hint" id="hint">كتب رسالة وكل الفريق كيجاوب (5 مراحل). ومن بعد تقدر تكمل تحاور: كتب رسالة أخرى، ولا سمّي شي واحد («Muse، ...»، «opencode، ...») وهو كيجاوبك بوحدو.</p>
     <p class="err-msg" id="err"></p>
   </div>
 
@@ -551,7 +551,7 @@ a{color:#1f6f5c}
       window.setTimeout(pump, 400);
     };
     if (direct) runDirect(direct.role, direct.text, finish);
-    else if (history.length <= 2) runSeq(["plan", "research", "write", "muse", "code", "check", "final"], msg.text, "دورة", finish);
+    else if (history.length <= 2) runSeq(["plan", "research", "write", "check", "final"], msg.text, "دورة", finish);
     else runSeq(["plan", pickSpecialist(msg.text), "check", "final"], msg.text, "دورة", finish);
   }
 
