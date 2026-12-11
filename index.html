@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>شركة المساعدين</title>
-<meta name="description" content="كتب طلبك، والفريق كيتناقش معاك ومع بعضياتو، وكيسد المدير بالنتيجة النهائية.">
+<title>ورشة المساعدين</title>
+<meta name="description" content="ورشة المساعدين: فريق كيكتب، كيصمم، وكيراجع المحتوى، الصور، والفيديو — كامل على طلبك.">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -80,12 +80,12 @@ a{color:#1f6f5c}
 </head>
 <body>
 <div class="wrap">
-  <h1>شركة المساعدين</h1>
-  <p class="sub">كتب طلبك، والفريق كيتناقش معاك ومع بعضياتو، وكيسد المدير بالنتيجة النهائية.</p>
+  <h1 id="brand">ورشة المساعدين</h1>
+  <p class="sub">محتوى، صور، فيديو، وأفكار — كتب طلبك، والفريق كيتناقش معاك، وكيسد المدير بالنتيجة النهائية.</p>
 
   <div class="card">
     <label for="req">شنو بغيتي نصنعو؟</label>
-    <textarea id="req" dir="rtl" placeholder="مثال: بغيت 3 أفكار فيديوهات قصيرة على جاوبني بالدارجة، مع هوك لكل فيديو."></textarea>
+    <textarea id="req" dir="rtl" placeholder="مثال: بغيت 3 أفكار فيديوهات قصيرة بالدارجة، مع هوك لكل فيديو."></textarea>
     <div class="row">
       <button id="run" type="button">صيفط</button>
       <button id="stop" type="button" class="ghost" style="display:none">وقف</button>
@@ -131,6 +131,7 @@ a{color:#1f6f5c}
 (function () {
   "use strict";
 
+  var BRAND = "ورشة المساعدين";
   var KEY_STORE = "cs_key_v1";
   var PROXY = "https://company-proxy.onrender.com";
   var API = "https://generativelanguage.googleapis.com/v1beta/models/";
@@ -793,6 +794,9 @@ a{color:#1f6f5c}
   };
   setKeyState();
   $("run").textContent = "صيفط";
+  var brandEl = $("brand");
+  if (brandEl) brandEl.textContent = BRAND;
+  try { document.title = BRAND; } catch (e) {}
 })();
 </script>
 </body>
