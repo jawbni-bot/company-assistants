@@ -112,7 +112,7 @@ a{color:#1f6f5c}
   var API = "https://generativelanguage.googleapis.com/v1beta/models/";
   var MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-flash-latest"];
   var modelIdx = 0;
-  var PER_TRY_MS = 26000;
+  var PER_TRY_MS = 18000;
   var FIRST_TRY_MS = 70000;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -238,7 +238,7 @@ a{color:#1f6f5c}
         if (attempt >= MODELS.length) {
           if (round < 1) {
             round++;
-            window.setTimeout(runRound, 18000);
+            window.setTimeout(runRound, 12000);
             return;
           }
           onFail({ kind: "all" });
