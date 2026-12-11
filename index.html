@@ -73,10 +73,10 @@ a{color:#1f6f5c}
     <label for="req">شنو بغيتي نصنعو؟</label>
     <textarea id="req" dir="rtl" placeholder="مثال: بغيت 3 أفكار فيديوهات قصيرة على جاوبني بالدارجة، مع هوك لكل فيديو."></textarea>
     <div class="row">
-      <button id="run" type="button">شغّل الشركة</button>
+      <button id="run" type="button">صيفط</button>
       <button id="stop" type="button" class="ghost" style="display:none">وقف</button>
     </div>
-    <p class="hint" id="hint">7 رسائل: المدير، الباحث، الكاتب، Muse، opencode، المدقق، ثم المدير كيسد.</p>
+    <p class="hint" id="hint">كتب رسالة وكل الفريق كيجاوب. ومن بعد تقدر تكمل تحاور: كتب رسالة أخرى، ولا سمّي شي واحد («الباحث، ...») وهو كيجاوبك بوحدو.</p>
     <p class="err-msg" id="err"></p>
   </div>
 
@@ -116,9 +116,10 @@ a{color:#1f6f5c}
   var FIRST_TRY_MS = 70000;
 
   var $ = function (id) { return document.getElementById(id); };
-  var running = false;
+  var history = [];
+  var queue = [];
+  var busy = false;
   var stopped = false;
-  var msgCount = 0;
 
   function getKey() {
     try {
@@ -134,146 +135,49 @@ a{color:#1f6f5c}
     el.textContent = getKey() ? "كيخدم بالمفتاح اللي حطيتي." : "كيخدم بالخادم ديالنا (بلا مفتاح).";
   }
 
-  var ROLES = [
-    {
-      id: "plan", name: "Instinct — المدير", short: "Instinct", color: "#1f6f5c", av: "I",
-      sys: "أنت المدير فشركة مساعدين مغربية، وكتكتب رسالة فگروب الفريق. كتقرا طلب المستخدم، وكتعيط لكل واحد بالسمية: الباحث، الكاتب، Muse، opencode، المدقق، وكتقول لكل واحد شنو غادي يدير بالضبط. بالدارجة المغربية، بلا تحية وبلا مقدمات، 6 أسطر كحد أقصى.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nكتب رسالتك للفريق: شكون كيدير شنو، وشنو غادي تكون النتيجة النهائية.";
-      }
+  var ROLES = {
+    plan: {
+      id: "plan", name: "Instinct — المدير", color: "#1f6f5c", av: "I",
+      sys: "أنت المدير فشركة مساعدين مغربية، وكتكتب رسالة فگروب الفريق. كتقرا رسالة المستخدم، وكتعيط لكل واحد بالسمية: الباحث، الكاتب، Muse، opencode، المدقق، وكتقول لكل واحد شنو غادي يدير بالضبط. بالدارجة المغربية، بلا تحية وبلا مقدمات، 6 أسطر كحد أقصى."
     },
-    {
-      id: "research", name: "الباحث", short: "الباحث", color: "#2b6cb0", av: "ب",
-      sys: "أنت الباحث فالفريق. كتكتب رسالة فگروب الفريق كتجاوب فيها المدير، وكتخاطب الكاتب بالسمية فاش كتعطيه الحقائق. كتجمع الحقائق والأرقام والمعلومات اللي كتحتاجها المهمة، وإلا ما كنتيش متأكد من شي معلومة قولها بصراحة. بالدارجة، نقاط قصيرة.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nرسالة المدير:\n" + prev.plan + "\n\nكتب رسالتك للفريق بالحقائق.";
-      }
+    research: {
+      id: "research", name: "الباحث", color: "#2b6cb0", av: "ب",
+      sys: "أنت الباحث فالفريق. كتكتب رسالة فگروب الفريق كتجاوب فيها المدير، وكتخاطب الكاتب بالسمية فاش كتعطيه الحقائق. كتجمع الحقائق والأرقام والمعلومات اللي كتحتاجها المهمة، وإلا ما كنتيش متأكد من شي معلومة قولها بصراحة. بالدارجة، نقاط قصيرة."
     },
-    {
-      id: "write", name: "الكاتب", short: "الكاتب", color: "#7b4fa8", av: "ك",
-      sys: "أنت الكاتب فالفريق. كتكتب رسالة فگروب الفريق فيها النص الكامل اللي غادي يتسلم، بالدارجة المغربية، طبيعي وخفيف. كتب النص كامل ماشي غير عناوين، وبلا تعليق على العملية.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nحقائق الباحث:\n" + prev.research + "\n\nكتب النص الكامل فرسالة للفريق.";
-      }
+    write: {
+      id: "write", name: "الكاتب", color: "#7b4fa8", av: "ك",
+      sys: "أنت الكاتب فالفريق. كتكتب رسالة فگروب الفريق فيها النص الكامل اللي غادي يتسلم، بالدارجة المغربية، طبيعي وخفيف. كتب النص كامل ماشي غير عناوين، وبلا تعليق على العملية."
     },
-    {
-      id: "muse", name: "Muse — الوسائط", short: "Muse", color: "#b5561f", av: "M",
-      sys: "أنت Muse، مسؤول الوسائط فالفريق. كتكتب رسالة فگروب الفريق كتخاطب فيها الكاتب بالسمية، وكتوصف الشكل البصري: الألوان، اللقطات، الصور، وبرومبتات جاهزة للفيديو ولا الصورة. بالدارجة، تنظيم واضح.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nنص الكاتب:\n" + prev.write + "\n\nكتب رسالتك للفريق بالشكل البصري والبرومبتات.";
-      }
+    muse: {
+      id: "muse", name: "Muse — الوسائط", color: "#b5561f", av: "M",
+      sys: "أنت Muse، مسؤول الوسائط فالفريق. كتكتب رسالة فگروب الفريق كتخاطب فيها الكاتب بالسمية، وكتوصف الشكل البصري: الألوان، اللقطات، الصور، وبرومبتات جاهزة للفيديو ولا الصورة. بالدارجة، تنظيم واضح."
     },
-    {
-      id: "code", name: "opencode — المطوّر", short: "opencode", color: "#2f7d3a", av: "o",
-      sys: "أنت opencode، المطوّر فالفريق. كتكتب رسالة فگروب الفريق. إلا كان فالطلب شي حاجة تقنية، كتب الكود ولا الخطوات التقنية كاملة. إلا ما كانش كود، كتب غير: ما كاينش كود فهاد الطلب. بالدارجة، بلا كلام زايد.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nنص الكاتب:\n" + prev.write + "\n\nكتب رسالتك: واش خاص كود؟ إلا إيه، كتبو.";
-      }
+    code: {
+      id: "code", name: "opencode — المطوّر", color: "#2f7d3a", av: "o",
+      sys: "أنت opencode، المطوّر فالفريق. كتكتب رسالة فگروب الفريق. إلا كان فالطلب شي حاجة تقنية، كتب الكود ولا الخطوات التقنية كاملة. إلا ما كانش كود، كتب غير: ما كاينش كود فهاد الطلب. بالدارجة، بلا كلام زايد."
     },
-    {
-      id: "check", name: "المدقق", short: "المدقق", color: "#8a1f1f", av: "د",
-      sys: "أنت المدقق فالفريق. كتكتب رسالة فگروب الفريق، وكتخاطب صاحب كل ملاحظة بالسمية (الكاتب، Muse، opencode). كتشير للأخطاء: معلومة غالطة، دارجة مكسورة، تناقض، ولا حاجة ناقصة. إلا كان كولشي مزيان، قولها فجملة وحدة.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nنص الكاتب:\n" + prev.write + "\n\nرسالة opencode:\n" + prev.code + "\n\nكتب ملاحظاتك للفريق.";
-      }
+    check: {
+      id: "check", name: "المدقق", color: "#8a1f1f", av: "د",
+      sys: "أنت المدقق فالفريق. كتكتب رسالة فگروب الفريق، وكتخاطب صاحب كل ملاحظة بالسمية (الكاتب، Muse، opencode). كتشير للأخطاء: معلومة غالطة، دارجة مكسورة، تناقض، ولا حاجة ناقصة. إلا كان كولشي مزيان، قولها فجملة وحدة."
     },
-    {
-      id: "final", name: "Instinct — المدير", short: "Instinct", color: "#1f6f5c", av: "I",
-      sys: "أنت المدير. كتكتب الرسالة الأخيرة للمستخدم فهاد الگروب: النتيجة النهائية وحدها، نص جاهز، كامل، نقي، بلا تعليق على العملية وبلا تحية. بالدارجة المغربية.",
-      build: function (req, prev) {
-        return "الطلب: " + req + "\n\nنص الكاتب:\n" + prev.write + "\n\nملاحظات المدقق:\n" + prev.check + "\n\nكتب الرسالة الأخيرة: النتيجة النهائية كاملة وجاهزة.";
-      }
+    final: {
+      id: "final", name: "Instinct — المدير", color: "#1f6f5c", av: "I",
+      sys: "أنت المدير. كتكتب الرسالة الأخيرة للمستخدم فهاد الگروب: النتيجة النهائية وحدها، نص جاهز، كامل، نقي، بلا تعليق على العملية وبلا تحية. بالدارجة المغربية."
     }
-  ];
+  };
 
-  function postTo(url, headers, body, timeoutMs, onDone, onFail) {
-    var xhr = new XMLHttpRequest();
-    var done = false;
-    function finish(err, res, status) {
-      if (done) return;
-      done = true;
-      window.clearTimeout(timer);
-      try { xhr.abort(); } catch (e) {}
-      if (err) onFail(err); else onDone(res, status);
-    }
-    var timer = window.setTimeout(function () { finish({ kind: "timeout" }); }, timeoutMs);
-    try {
-      xhr.open("POST", url, true);
-      for (var h in headers) if (headers.hasOwnProperty(h)) xhr.setRequestHeader(h, headers[h]);
-    } catch (e) { finish({ kind: "network" }); return; }
-    xhr.onreadystatechange = function () {
-      if (xhr.readyState !== 4) return;
-      if (xhr.status >= 200 && xhr.status < 300) finish(null, xhr.responseText, xhr.status);
-      else finish({ kind: "http", status: xhr.status, body: xhr.responseText });
-    };
-    xhr.onerror = function () { finish({ kind: "network" }); };
-    try { xhr.send(JSON.stringify(body)); } catch (e) { finish({ kind: "network" }); }
+  function trim(s, n) {
+    s = s ? String(s) : "";
+    return s.length > n ? s.slice(0, n) + "…" : s;
   }
 
-  function extract(text) {
-    var data;
-    try { data = JSON.parse(text); } catch (e) { return { err: "رد غير مفهوم من المحرك." }; }
-    if (data.error) return { err: data.error.message || "خطأ من المحرك", code: data.error.code };
-    if (data.promptFeedback && data.promptFeedback.blockReason) return { err: "المحرك رفض الطلب." };
-    var cands = data.candidates || [];
-    if (!cands.length) return { err: "ما كاينش جواب." };
-    var c = cands[0];
-    var parts = (c.content && c.content.parts) || [];
-    var out = "";
-    for (var i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) out += parts[i].text;
-    out = out.replace(/^\s+|\s+$/g, "");
-    if (!out) return { err: "الجواب خاوي." };
-    return { text: out };
-  }
-
-  function callModel(sys, user, first, onDone, onFail) {
-    var key = getKey();
-    var round = 0;
-
-    function runRound() {
-      var attempt = 0;
-
-      function tryNext() {
-        if (stopped) { onFail({ kind: "stop" }); return; }
-        if (attempt >= MODELS.length) {
-          if (round < 1) {
-            round++;
-            window.setTimeout(runRound, 12000);
-            return;
-          }
-          onFail({ kind: "all" });
-          return;
-        }
-        var mi = (modelIdx + attempt) % MODELS.length;
-        var model = MODELS[mi];
-        attempt++;
-        var gen = { temperature: 0.8, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } };
-        var body = {
-          systemInstruction: { parts: [{ text: sys }] },
-          contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: gen
-        };
-        var url, headers;
-        if (key) {
-          url = API + model + ":generateContent";
-          headers = { "Content-Type": "application/json", "x-goog-api-key": key };
-        } else {
-          url = PROXY + "/gen?model=" + encodeURIComponent(model);
-          headers = { "Content-Type": "application/json" };
-        }
-        var ms = (first && round === 0 && attempt === 1) ? FIRST_TRY_MS : PER_TRY_MS;
-        postTo(url, headers, body, ms, function (raw) {
-          var r = extract(raw);
-          if (r.err) { tryNext(); return; }
-          modelIdx = mi;
-          onDone(r.text, model);
-        }, function () { tryNext(); });
-      }
-
-      tryNext();
+  function transcript(limit) {
+    var parts = [], start = Math.max(0, history.length - limit), i, h;
+    for (i = start; i < history.length; i++) {
+      h = history[i];
+      parts.push((h.who === "me" ? "المستخدم" : h.name) + ": " + trim(h.text, 420));
     }
-
-    runRound();
+    return parts.join("\n");
   }
 
   function esc(s) {
@@ -322,72 +226,158 @@ a{color:#1f6f5c}
     return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
   }
 
+  function askText(roleId, req, prev, ctx) {
+    var head = ctx ? "المحادثة حتى دابا:\n" + ctx + "\n\n" : "";
+    if (roleId === "plan") {
+      return head + "رسالة المستخدم الجديدة: " + req + "\n\nكتب رسالتك للفريق: شكون كيدير شنو، وشنو غادي تكون النتيجة.";
+    }
+    if (roleId === "research") {
+      return head + "توجيه المدير:\n" + (prev.plan || "") + "\n\nطلب المستخدم: " + req + "\n\nكتب رسالتك للفريق بالحقائق اللي خاصنا.";
+    }
+    if (roleId === "write") {
+      return head + "طلب المستخدم: " + req + "\n\nحقائق الباحث:\n" + (prev.research || "ما كاينش") + "\n\nكتب النص الكامل فرسالة للفريق.";
+    }
+    if (roleId === "muse") {
+      return head + "طلب المستخدم: " + req + "\n\nنص الكاتب:\n" + (prev.write || "") + "\n\nكتب رسالتك للفريق بالشكل البصري والبرومبتات.";
+    }
+    if (roleId === "code") {
+      return head + "طلب المستخدم: " + req + "\n\nنص الكاتب:\n" + (prev.write || "") + "\n\nكتب رسالتك: واش خاص كود؟ إلا إيه، كتبو.";
+    }
+    if (roleId === "check") {
+      return head + "طلب المستخدم: " + req + "\n\nنص الكاتب:\n" + (prev.write || "") + "\n\nرسالة opencode:\n" + (prev.code || "ما كاينش") + "\n\nكتب ملاحظاتك للفريق.";
+    }
+    return head + "طلب المستخدم: " + req + "\n\nنص الكاتب:\n" + (prev.write || "") + "\n\nملاحظات المدقق:\n" + (prev.check || "") + "\n\nكتب الرسالة الأخيرة: النتيجة النهائية كاملة وجاهزة.";
+  }
+
+  function directText(roleId, req, ctx) {
+    return (ctx ? "المحادثة حتى دابا:\n" + ctx + "\n\n" : "") +
+      "المستخدم كيخاطبك أنت بالسمية فهاد الگروب:\n" + req +
+      "\n\nجاوب عليه أنت، بلا ما تعيّط لشي واحد آخر. بالدارجة، مباشر.";
+  }
+
+  function pickSpecialist(text) {
+    var t = String(text).toLowerCase();
+    if (/كود|برمج|موقع|تطبيق|html|css|javascript|api|باغ|bug/.test(t)) return "code";
+    if (/صورة|صور|فيديو|تصميم|لقطة|مونتاج|برومبت|بوستر/.test(t)) return "muse";
+    if (/بحث|معلومة|معلومات|مصدر|رقم|احصا|إحصا|حقيقة/.test(t)) return "research";
+    return "write";
+  }
+
+  function postTo(url, headers, body, timeoutMs, onDone, onFail) {
+    var xhr = new XMLHttpRequest();
+    var done = false;
+    function finish(err, res, status) {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      try { xhr.abort(); } catch (e) {}
+      if (err) onFail(err); else onDone(res, status);
+    }
+    var timer = window.setTimeout(function () { finish({ kind: "timeout" }); }, timeoutMs);
+    try {
+      xhr.open("POST", url, true);
+      for (var h in headers) if (headers.hasOwnProperty(h)) xhr.setRequestHeader(h, headers[h]);
+    } catch (e) { finish({ kind: "network" }); return; }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status >= 200 && xhr.status < 300) finish(null, xhr.responseText, xhr.status);
+      else finish({ kind: "http", status: xhr.status, body: xhr.responseText });
+    };
+    xhr.onerror = function () { finish({ kind: "network" }); };
+    try { xhr.send(JSON.stringify(body)); } catch (e) { finish({ kind: "network" }); }
+  }
+
+  function extract(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return { err: "رد غير مفهوم." }; }
+    if (data.error) return { err: data.error.message || "خطأ", code: data.error.code };
+    if (data.promptFeedback && data.promptFeedback.blockReason) return { err: "المحرك رفض الطلب." };
+    var cands = data.candidates || [];
+    if (!cands.length) return { err: "ما كاينش جواب." };
+    var parts = (cands[0].content && cands[0].content.parts) || [];
+    var out = "";
+    for (var i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) out += parts[i].text;
+    out = out.replace(/^\s+|\s+$/g, "");
+    if (!out) return { err: "الجواب خاوي." };
+    return { text: out };
+  }
+
+  function callModel(sys, user, first, onDone, onFail) {
+    var key = getKey();
+    var round = 0;
+
+    function runRound() {
+      var attempt = 0;
+
+      function tryNext() {
+        if (stopped) { onFail({ kind: "stop" }); return; }
+        if (attempt >= MODELS.length) {
+          if (round < 1) { round++; window.setTimeout(runRound, 12000); return; }
+          onFail({ kind: "all" });
+          return;
+        }
+        var mi = (modelIdx + attempt) % MODELS.length;
+        var model = MODELS[mi];
+        attempt++;
+        var body = {
+          systemInstruction: { parts: [{ text: sys }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.8, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } }
+        };
+        var url, headers;
+        if (key) {
+          url = API + model + ":generateContent";
+          headers = { "Content-Type": "application/json", "x-goog-api-key": key };
+        } else {
+          url = PROXY + "/gen?model=" + encodeURIComponent(model);
+          headers = { "Content-Type": "application/json" };
+        }
+        var ms = (first && round === 0 && attempt === 1) ? FIRST_TRY_MS : PER_TRY_MS;
+        postTo(url, headers, body, ms, function (raw) {
+          var r = extract(raw);
+          if (r.err) { tryNext(); return; }
+          modelIdx = mi;
+          onDone(r.text, model);
+        }, function () { tryNext(); });
+      }
+
+      tryNext();
+    }
+
+    runRound();
+  }
+
   function scrollDown() {
     window.setTimeout(function () {
       try { window.scrollTo(0, document.body.scrollHeight); } catch (e) {}
     }, 40);
   }
 
-  function addUser(text) {
-    var chat = $("chat");
+  function addUser(text, pending) {
     var div = document.createElement("div");
     div.className = "msg me";
     div.innerHTML = '<div class="av">أنا</div><div class="col"><div class="who">' + clock() +
+      (pending ? ' · <span class="step">فالانتظار</span>' : "") +
       '</div><div class="bubble">' + esc(text) + '</div></div>';
-    chat.appendChild(div);
+    $("chat").appendChild(div);
     scrollDown();
   }
 
-  function addTyping(role, step) {
-    var chat = $("chat");
+  function addTyping(role, label) {
+    removeTyping();
     var div = document.createElement("div");
     div.className = "msg typing";
     div.id = "typing";
     div.innerHTML = '<div class="av" style="background:' + role.color + '">' + esc(role.av) + '</div>' +
-      '<div class="col"><div class="who"><b>' + esc(role.name) + '</b> <span class="step">' + step + '/7</span></div>' +
+      '<div class="col"><div class="who"><b>' + esc(role.name) + '</b> <span class="step">' + esc(label || "") + '</span></div>' +
       '<div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>';
-    chat.appendChild(div);
+    $("chat").appendChild(div);
     scrollDown();
   }
 
   function removeTyping() {
     var t = $("typing");
     if (t && t.parentNode) t.parentNode.removeChild(t);
-  }
-
-  function addMsg(role, text, step, isFinal) {
-    var chat = $("chat");
-    var div = document.createElement("div");
-    div.className = "msg" + (isFinal ? " final" : "");
-    var extra = "";
-    if (isFinal) {
-      extra = '<div class="copybar"><button type="button" class="small ghost" id="copybtn">انسخ النتيجة</button></div>';
-    }
-    div.innerHTML = '<div class="av" style="background:' + role.color + '">' + esc(role.av) + '</div>' +
-      '<div class="col"><div class="who"><b>' + esc(role.name) + '</b> <span class="step">' + step + '/7 · ' + clock() +
-      '</span></div><div class="bubble">' + mdToHtml(text) + extra + '</div></div>';
-    chat.appendChild(div);
-    scrollDown();
-    if (isFinal) {
-      var clean = mdToPlain(text);
-      $("copybtn").onclick = function () {
-        var btn = this;
-        var done = function () { btn.textContent = "تنسخ ✓"; window.setTimeout(function () { btn.textContent = "انسخ النتيجة"; }, 2000); };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(clean).then(done, function () { legacyCopy(clean, done); });
-        } else legacyCopy(clean, done);
-      };
-    }
-  }
-
-  function addErr(role, text, step) {
-    var chat = $("chat");
-    var div = document.createElement("div");
-    div.className = "msg";
-    div.innerHTML = '<div class="av" style="background:#8a1f1f">!</div><div class="col"><div class="who"><b>' + esc(role.name) +
-      '</b> <span class="step">' + step + '/7</span></div><div class="bubble" style="color:#8a1f1f">' + esc(text) + '</div></div>';
-    chat.appendChild(div);
-    scrollDown();
   }
 
   function legacyCopy(text, done) {
@@ -406,86 +396,148 @@ a{color:#1f6f5c}
     else { try { window.prompt("انسخ النتيجة من هنا:", text); } catch (e2) {} }
   }
 
+  function addMsg(role, text, label, withCopy) {
+    var div = document.createElement("div");
+    div.className = "msg" + (withCopy ? " final" : "");
+    var extra = withCopy ? '<div class="copybar"><button type="button" class="small ghost copy">انسخ النتيجة</button></div>' : "";
+    div.innerHTML = '<div class="av" style="background:' + role.color + '">' + esc(role.av) + '</div>' +
+      '<div class="col"><div class="who"><b>' + esc(role.name) + '</b> <span class="step">' + esc(label || "") + ' · ' + clock() +
+      '</span></div><div class="bubble">' + mdToHtml(text) + extra + '</div></div>';
+    $("chat").appendChild(div);
+    if (withCopy) {
+      var clean = mdToPlain(text);
+      var btn = div.getElementsByClassName("copy")[0];
+      if (btn) btn.onclick = function () {
+        var b = this;
+        var done = function () { b.textContent = "تنسخ ✓"; window.setTimeout(function () { b.textContent = "انسخ النتيجة"; }, 2000); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(clean).then(done, function () { legacyCopy(clean, done); });
+        } else legacyCopy(clean, done);
+      };
+    }
+    history.push({ who: "team", name: role.name, text: text });
+    scrollDown();
+  }
+
+  function addErr(role, text) {
+    var div = document.createElement("div");
+    div.className = "msg";
+    div.innerHTML = '<div class="av" style="background:#8a1f1f">!</div><div class="col"><div class="who"><b>' + esc(role.name) +
+      '</b></div><div class="bubble" style="color:#8a1f1f">' + esc(text) + '</div></div>';
+    $("chat").appendChild(div);
+    scrollDown();
+  }
+
   function showErr(msg) {
     var e = $("err");
     e.textContent = msg || "";
     e.style.display = msg ? "block" : "none";
   }
 
-  function runStage(i, req, results, onDone) {
-    var role = ROLES[i];
-    var step = i + 1;
-    addTyping(role, step);
-    var user = role.build(req, results);
-
-    callModel(role.sys, user, i === 0, function (text, model) {
-      removeTyping();
-      results[role.id] = text;
-      addMsg(role, text, step, role.id === "final");
-      window.setTimeout(function () { onDone(true); }, 1200);
-    }, function (err) {
-      removeTyping();
-      if (err.kind === "stop") { onDone(false); return; }
-      addErr(role, "ما قدرتش نجاوب دابا. الموديلات كلها ما جاوبوش، ولا الخادم مازال كيصحى. تسنى شوية وعاود.", step);
-      onDone(false);
-    });
+  function setBusy(v) {
+    busy = v;
+    $("run").textContent = v ? "صيفط (غادي يتسنى)" : "صيفط";
+    $("stop").style.display = v ? "inline-block" : "none";
   }
 
-  function start() {
-    if (running) return;
-    var req = $("req").value.replace(/^\s+|\s+$/g, "");
-    showErr("");
-    if (req.length < 3) { showErr("كتب الطلب الأول."); return; }
-
-    running = true;
-    stopped = false;
-    $("run").disabled = true;
-    $("stop").style.display = "inline-block";
-    $("chat").innerHTML = "";
-    msgCount = 0;
-
-    addUser(req);
-
-    var results = {};
-    var i2 = 0;
-
-    function finish() {
-      running = false;
-      $("run").disabled = false;
-      $("stop").style.display = "none";
-    }
-
+  function runSeq(ids, req, label, done) {
+    var prev = {};
+    var i = 0;
     function next() {
-      if (stopped || i2 >= ROLES.length) { finish(); return; }
-      var idx = i2;
-      i2++;
-      runStage(idx, req, results, function (ok) {
-        if (!ok) { finish(); return; }
-        next();
+      if (stopped || i >= ids.length) { removeTyping(); done(); return; }
+      var role = ROLES[ids[i]];
+      var isLast = (i === ids.length - 1);
+      var ctx = transcript(8);
+      addTyping(role, label + " · " + (i + 1) + "/" + ids.length);
+      callModel(role.sys, askText(role.id, req, prev, ctx), i === 0, function (text) {
+        removeTyping();
+        prev[role.id] = text;
+        addMsg(role, text, label + " " + (i + 1) + "/" + ids.length, isLast);
+        i++;
+        window.setTimeout(next, 900);
+      }, function (err) {
+        removeTyping();
+        if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. تسنى شوية وعاود.");
+        done();
       });
     }
-
     next();
   }
 
-  $("run").onclick = start;
+  function runDirect(roleId, req, done) {
+    var role = ROLES[roleId];
+    addTyping(role, "جواب مباشر");
+    callModel(role.sys, directText(roleId, req, transcript(8)), false, function (text) {
+      removeTyping();
+      addMsg(role, text, "جواب مباشر", true);
+      done();
+    }, function (err) {
+      removeTyping();
+      if (err.kind !== "stop") addErr(role, "ما قدرتش نجاوب دابا. تسنى شوية وعاود.");
+      done();
+    });
+  }
+
+  function findAddressee(text) {
+    var t = String(text).toLowerCase();
+    var map = [["opencode", "code"], ["muse", "muse"], ["الباحث", "research"], ["الكاتب", "write"], ["المدقق", "check"], ["المدير", "plan"], ["instinct", "plan"]];
+    for (var i = 0; i < map.length; i++) {
+      var key = map[i][0];
+      var at = t.indexOf(key);
+      if (at > -1 && at < 18) {
+        var rest = text.slice(at + key.length).replace(/^[\s:،,.\-]+/, "");
+        return { role: map[i][1], text: rest || text };
+      }
+    }
+    return null;
+  }
+
+  function pump() {
+    if (busy || stopped) return;
+    if (!queue.length) { setBusy(false); return; }
+    var msg = queue.shift();
+    setBusy(true);
+    addUser(msg.text, false);
+    history.push({ who: "me", text: msg.text });
+
+    var direct = findAddressee(msg.text);
+    var finish = function () {
+      setBusy(false);
+      window.setTimeout(pump, 400);
+    };
+    if (direct) runDirect(direct.role, direct.text, finish);
+    else if (history.length <= 2) runSeq(["plan", "research", "write", "muse", "code", "check", "final"], msg.text, "دورة", finish);
+    else runSeq(["plan", pickSpecialist(msg.text), "check", "final"], msg.text, "دورة", finish);
+  }
+
+  function send() {
+    var el = $("req");
+    var text = el.value.replace(/^\s+|\s+$/g, "");
+    showErr("");
+    if (text.length < 2) { showErr("كتب رسالة الأول."); return; }
+    el.value = "";
+    queue.push({ text: text });
+    if (busy) addUser(text, true);
+    pump();
+  }
+
+  $("run").onclick = send;
   $("stop").onclick = function () {
     stopped = true;
+    queue.length = 0;
     removeTyping();
-    $("stop").style.display = "none";
-    $("run").disabled = false;
+    setBusy(false);
+    window.setTimeout(function () { stopped = false; }, 300);
   };
   $("req").onkeydown = function (e) {
     var ev = e || window.event;
-    if (ev && ev.keyCode === 13 && (ev.ctrlKey || ev.metaKey)) { start(); return false; }
+    if (ev && ev.keyCode === 13 && (ev.ctrlKey || ev.metaKey)) { send(); return false; }
   };
   $("req").onfocus = function () {
     try {
-      if (PROXY.indexOf("http") === 0) {
-        var x = new XMLHttpRequest();
-        x.open("GET", PROXY + "/", true);
-        x.send(null);
-      }
+      var x = new XMLHttpRequest();
+      x.open("GET", PROXY + "/", true);
+      x.send(null);
     } catch (e) {}
   };
   $("savekey").onclick = function () {
@@ -502,6 +554,7 @@ a{color:#1f6f5c}
     setKeyState();
   };
   setKeyState();
+  $("run").textContent = "صيفط";
 })();
 </script>
 </body>
