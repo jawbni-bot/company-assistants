@@ -30,14 +30,21 @@ button.small{padding:10px 12px;min-height:40px;font-size:14px}
 .stage .tag{color:#6d6a64;font-size:12px;margin-right:6px;white-space:nowrap}
 .state{margin-right:auto;font-size:12px;color:#6d6a64;text-align:left}
 .state.run{color:#1f6f5c}
-.stage .body{padding:12px;white-space:pre-wrap;word-wrap:break-word;font-size:15px;line-height:1.75;display:none}
+.stage .body{padding:12px;word-wrap:break-word;font-size:15px;line-height:1.75;display:none}
+.stage .body p{margin:0 0 8px}
+.md-h{font-weight:700;font-size:16px;margin:12px 0 6px}
+.stage .body ul,.final .out ul{margin:6px 18px 8px 0;padding:0}
+.stage .body li,.final .out li{margin:3px 0}
+.stage .body hr,.final .out hr{border:0;border-top:1px solid #e2ded7;margin:14px 0}
+.stage .body code,.final .out code{background:#efece6;padding:1px 4px;border-radius:4px;font-size:13px}
 .stage.done .body{display:block}
 .stage.err .body{display:block;color:#8a1f1f}
 .dots:after{content:"";animation:d 1.2s steps(4,end) infinite}
 @keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .final{background:#fff;border:2px solid #1f6f5c;border-radius:14px;padding:14px;margin:0 0 14px}
 .final h2{font-size:17px;margin:0 0 10px}
-.final .out{white-space:pre-wrap;word-wrap:break-word;font-size:15px;line-height:1.8;background:#f7f6f3;border-radius:10px;padding:12px;margin:0 0 12px}
+.final .out{word-wrap:break-word;font-size:15px;line-height:1.8;background:#f7f6f3;border-radius:10px;padding:12px;margin:0 0 12px}
+.final .out p{margin:0 0 8px}
 .roster{margin:22px 0 0}
 .roster h2{font-size:16px;margin:0 0 10px}
 .role{display:flex;padding:9px 0;border-top:1px solid #e7e2da;font-size:14px}
@@ -270,11 +277,49 @@ a{color:#1f6f5c}
     s.innerHTML = label;
   }
 
+  function inline(s) {
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    s = s.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+    return s;
+  }
+
+  function mdToHtml(src) {
+    var lines = esc(src).split("\n");
+    var out = [], inList = false, i, t, m;
+    function closeList() { if (inList) { out.push("</ul>"); inList = false; } }
+    for (i = 0; i < lines.length; i++) {
+      t = lines[i].replace(/^\s+|\s+$/g, "");
+      if (/^-{3,}$/.test(t) || /^\*{3,}$/.test(t)) { closeList(); out.push("<hr>"); continue; }
+      m = /^#{1,6}\s*(.+)$/.exec(t);
+      if (m) { closeList(); out.push('<div class="md-h">' + inline(m[1]) + "</div>"); continue; }
+      m = /^[*\-•]\s+(.+)$/.exec(t);
+      if (m) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inline(m[1]) + "</li>"); continue; }
+      closeList();
+      if (t) out.push("<p>" + inline(t) + "</p>");
+    }
+    closeList();
+    return out.join("");
+  }
+
+  function mdToPlain(src) {
+    return String(src)
+      .replace(/^\s*#{1,6}\s*/gm, "")
+      .replace(/^\s*-{3,}\s*$/gm, "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/^\s*[*\-]\s+/gm, "• ")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/^\s+|\s+$/g, "");
+  }
+
   function setBody(role, text, isErr) {
     var el = document.getElementById("stage-" + role.id);
     if (!el) return;
     el.className = "stage done" + (isErr ? " err" : "");
-    el.getElementsByClassName("body")[0].textContent = text;
+    var body = el.getElementsByClassName("body")[0];
+    if (isErr) body.textContent = text;
+    else body.innerHTML = mdToHtml(text);
   }
 
   function showErr(msg) {
@@ -308,14 +353,15 @@ a{color:#1f6f5c}
     var box = $("finalbox");
     box.innerHTML = '<div class="final"><h2>النتيجة النهائية</h2><div class="out" id="finalout"></div>' +
       '<button type="button" id="copybtn" class="ghost small">انسخ النتيجة</button></div>';
-    $("finalout").textContent = text;
+    $("finalout").innerHTML = mdToHtml(text);
+    var clean = mdToPlain(text);
     $("copybtn").onclick = function () {
       var btn = this;
       var done = function () { btn.textContent = "تنسخ ✓"; window.setTimeout(function () { btn.textContent = "انسخ النتيجة"; }, 2000); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () { legacyCopy(text, done); });
+        navigator.clipboard.writeText(clean).then(done, function () { legacyCopy(clean, done); });
       } else {
-        legacyCopy(text, done);
+        legacyCopy(clean, done);
       }
     };
     try { box.scrollIntoView(false); } catch (e) {}
