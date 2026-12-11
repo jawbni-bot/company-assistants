@@ -26,9 +26,9 @@ button.small{padding:10px 12px;min-height:40px;font-size:14px}
 .stage{border:1px solid #e2ded7;border-radius:12px;background:#fff;margin:0 0 10px;overflow:hidden}
 .stage .head{display:flex;align-items:center;padding:10px 12px;background:#faf9f7;border-bottom:1px solid #eee9e2}
 .num{width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:#e8e3da;color:#4a463f;font-size:13px;font-weight:700;margin-left:10px;flex:0 0 auto}
-.stage .name{font-weight:700;font-size:15px}
-.stage .tag{color:#6d6a64;font-size:13px;margin-right:6px}
-.state{margin-right:auto;font-size:12px;color:#6d6a64}
+.stage .name{font-weight:700;font-size:15px;white-space:nowrap}
+.stage .tag{color:#6d6a64;font-size:12px;margin-right:6px;white-space:nowrap}
+.state{margin-right:auto;font-size:12px;color:#6d6a64;text-align:left}
 .state.run{color:#1f6f5c}
 .stage .body{padding:12px;white-space:pre-wrap;word-wrap:break-word;font-size:15px;line-height:1.75;display:none}
 .stage.done .body{display:block}
@@ -76,18 +76,18 @@ a{color:#1f6f5c}
     <div class="role"><b>Instinct — المدير</b><span>كيحل الخدمة، كيخطط، كيوزع، وكيسد النتيجة النهائية.</span></div>
     <div class="role"><b>الباحث</b><span>كيجيب الحقائق والمعلومات اللي كتحتاجها المهمة.</span></div>
     <div class="role"><b>الكاتب</b><span>كيكتب النص الكامل، ماشي غير عناوين.</span></div>
-    <div class="role"><b>Muse — المصمم وصانع الفيديو</b><span>كيوصف الشكل والصور واللقطات، وكيعطي برومبتات جاهزة.</span></div>
+    <div class="role"><b>Muse — الوسائط</b><span>كيوصف الشكل والصور ولقطات الفيديو، وكيعطي برومبتات جاهزة.</span></div>
     <div class="role"><b>opencode — المطوّر</b><span>كيكتب الكود، ولا كيقول بصراحة ما كاينش كود فهاد الطلب.</span></div>
     <div class="role"><b>المدقق</b><span>كيقرا كولشي، كيشير للخطأ، وكيعطي النسخة المصححة.</span></div>
   </div>
 
-  <p class="note">كل الأدوار كيشغّلها نفس المحرك (Gemini 3.5 Flash مجاني). Muse وopencode كيبانو هنا كأدوار فالفريق، ماشي كيتصلو بحسابك ولا كيصدرو فيديو ولا كيخدمو الكود بوحدهم.</p>
+  <p class="note">كل الأدوار كيشغّلها نفس المحرك (موديلات Gemini المجانية). Muse وopencode كيبانو هنا كأدوار فالفريق، ماشي كيتصلو بحسابك ولا كيصدرو فيديو ولا كيخدمو الكود بوحدهم.</p>
 
   <details class="card" id="settings" style="margin-top:14px">
     <summary>الإعدادات (المفتاح)</summary>
-    <p class="hint">الموقع كيخدم بمفتاح مجاني ديال Google AI Studio. إلا حبست الخدمة، جيب مفتاح جديد من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> وحطو هنا.</p>
+    <p class="hint">الموقع كيخدم بمفتاح مجاني ديال Google AI Studio. إلا حبست الخدمة، جيب مفتاح جديد من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> وحطو هنا. المفتاح كيتسجل غير فهاد الجهاز.</p>
     <div style="margin-top:8px"><input type="text" id="key" placeholder="حط المفتاح هنا" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-    <div class="row"><button class="small ghost" id="savekey" type="button">سجّل المفتاح</button><button class="small ghost" id="clearkey" type="button">رجع للمفتاح الافتراضي</button></div>
+    <div class="row"><button class="small ghost" id="savekey" type="button">سجّل المفتاح</button><button class="small ghost" id="clearkey" type="button">امسح المفتاح</button></div>
     <p class="hint" id="keystate"></p>
   </details>
 </div>
@@ -96,9 +96,11 @@ a{color:#1f6f5c}
 (function () {
   "use strict";
 
-  var DEFAULT_KEY = "";
-  var ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
   var KEY_STORE = "cs_key_v1";
+  var API = "https://generativelanguage.googleapis.com/v1beta/models/";
+  var MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-flash-latest"];
+  var modelIdx = 0;
+  var PER_TRY_MS = 26000;
 
   var $ = function (id) { return document.getElementById(id); };
   var running = false;
@@ -109,7 +111,7 @@ a{color:#1f6f5c}
       var k = window.localStorage.getItem(KEY_STORE);
       if (k && k.length > 10) return k;
     } catch (e) {}
-    return DEFAULT_KEY;
+    return "";
   }
 
   function setKeyState() {
@@ -123,112 +125,90 @@ a{color:#1f6f5c}
 
   var ROLES = [
     {
-      id: "plan",
-      name: "Instinct — المدير",
-      tag: "الخطة",
-      sys: "أنت المدير فشركة مساعدين مغربية. كتقرا طلب المستخدم وك تكتب خطة قصيرة: شنو خاص، شكون من الفريق غادي يخدم، وشنو غادي يخرج فالأخير. جاوب بالدارجة المغربية. بلا مقدمات، بلا تحية. 6 أسطر كحد أقصى.",
+      id: "plan", name: "Instinct — المدير", tag: "الخطة",
+      sys: "أنت المدير فشركة مساعدين مغربية. كتقرا طلب المستخدم وكتكتب خطة قصيرة: شنو خاص، شكون من الفريق غادي يخدم، وشنو غادي يخرج فالأخير. جاوب بالدارجة المغربية. بلا مقدمات، بلا تحية. 6 أسطر كحد أقصى.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nكتب الخطة: شكون كيخدم، وشنو غادي يسلم كل واحد، وشنو غادي تكون النتيجة النهائية.";
       }
     },
     {
-      id: "research",
-      name: "الباحث",
-      tag: "الحقائق",
+      id: "research", name: "الباحث", tag: "الحقائق",
       sys: "أنت الباحث. كتجمع الحقائق والأرقام والمعلومات اللي كتحتاجها المهمة. إلا ما كنتيش متأكد من شي معلومة، قولها بصراحة. جاوب بالدارجة المغربية، نقاط قصيرة، بلا حشو.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالخطة:\n" + prev.plan + "\n\nعطينا الحقائق والمعلومات اللي خاصنا.";
       }
     },
     {
-      id: "write",
-      name: "الكاتب",
-      tag: "النص",
+      id: "write", name: "الكاتب", tag: "النص",
       sys: "أنت الكاتب. كتكتب النص الكامل اللي غادي يتسلم، بالدارجة المغربية، طبيعي وخفيف، بلا كلام فاضي. كتب النص كامل ماشي غير عناوين.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالحقائق:\n" + prev.research + "\n\nكتب النص الكامل.";
       }
     },
     {
-      id: "muse",
-      name: "Muse — المصمم وصانع الفيديو",
-      tag: "الشكل والوسائط",
+      id: "muse", name: "Muse — الوسائط", tag: "صور وفيديو",
       sys: "أنت المصمم وصانع الفيديو. كتوصف الشكل البصري: الألوان، اللقطات، الصور، والبرومبتات الجاهزة باش يتصنع الفيديو ولا الصورة. بالدارجة، تنظيم واضح، بلا كلام زايد.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالنص:\n" + prev.write + "\n\nعطينا الشكل البصري والبرومبتات.";
       }
     },
     {
-      id: "code",
-      name: "opencode — المطوّر",
-      tag: "الكود",
+      id: "code", name: "opencode — المطوّر", tag: "الكود",
       sys: "أنت المطوّر. إلا كان فالطلب شي حاجة تقنية، كتب الكود ولا الخطوات التقنية كاملة. إلا ما كانش كود، كتب غير: ما كاينش كود فهاد الطلب. بلا كلام زايد.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالنص:\n" + prev.write + "\n\nواش خاص كود؟ إلا إيه، كتبو.";
       }
     },
     {
-      id: "check",
-      name: "المدقق",
-      tag: "المراجعة",
+      id: "check", name: "المدقق", tag: "المراجعة",
       sys: "أنت المدقق. كتقرا كولشي وتشير للأخطاء: معلومة غالطة، دارجة مكسورة، تناقض، ولا حاجة ناقصة. عطينا التصحيحات مباشرة. إلا كان كولشي مزيان، قولها فجملة وحدة.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالنص:\n" + prev.write + "\n\nالكود:\n" + prev.code + "\n\nراجع وقول شنو خاص يتصلح.";
       }
     },
     {
-      id: "final",
-      name: "Instinct — المدير",
-      tag: "النتيجة النهائية",
-      sys: "أنت المدير. كتاخد كولشي وتكتب النتيجة النهائية وحدها: نص جاهز، كامل، نقي، بلا تعليق على العملية. كتب بالدارجة المغربية. ما تكتبش شنو درت، كتب غير الحاجة اللي غادي يستعملها المستخدم.",
+      id: "final", name: "Instinct — المدير", tag: "النتيجة النهائية",
+      sys: "أنت المدير. كتاخد كولشي وكتكتب النتيجة النهائية وحدها: نص جاهز، كامل، نقي، بلا تعليق على العملية. كتب بالدارجة المغربية. ما تكتبش شنو درت، كتب غير الحاجة اللي غادي يستعملها المستخدم.",
       build: function (req, prev) {
         return "الطلب: " + req + "\n\nالنص:\n" + prev.write + "\n\nملاحظات المدقق:\n" + prev.check + "\n\nكتب النتيجة النهائية كاملة وجاهزة.";
       }
     }
   ];
 
-  function trim(text, n) {
-    if (!text) return "";
-    text = String(text);
-    return text.length > n ? text.slice(0, n) + "…" : text;
+  function trim(s, n) {
+    s = s ? String(s) : "";
+    return s.length > n ? s.slice(0, n) + "…" : s;
   }
 
-  function post(body, onDone, onFail) {
+  function postTo(model, body, onDone, onFail) {
     var xhr = new XMLHttpRequest();
-    var url = ENDPOINT;
-    var finished = false;
-    xhr.open("POST", url, true);
-    xhr.setRequestHeader("Content-Type", "application/json");
-    xhr.setRequestHeader("x-goog-api-key", getKey());
-    xhr.timeout = 90000;
+    var done = false;
+    function finish(err, res) {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      try { xhr.abort(); } catch (e) {}
+      if (err) onFail(err); else onDone(res);
+    }
+    var timer = window.setTimeout(function () { finish({ kind: "timeout" }); }, PER_TRY_MS);
+    try {
+      xhr.open("POST", API + model + ":generateContent", true);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.setRequestHeader("x-goog-api-key", getKey());
+    } catch (e) { finish({ kind: "network" }); return; }
     xhr.onreadystatechange = function () {
-      if (xhr.readyState !== 4 || finished) return;
-      finished = true;
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onDone(xhr.responseText);
-      } else {
-        onFail(xhr.status, xhr.responseText);
-      }
+      if (xhr.readyState !== 4) return;
+      if (xhr.status >= 200 && xhr.status < 300) finish(null, xhr.responseText);
+      else finish({ kind: "http", status: xhr.status, body: xhr.responseText });
     };
-    xhr.ontimeout = function () {
-      if (finished) return;
-      finished = true;
-      onFail(0, "timeout");
-    };
-    xhr.onerror = function () {
-      if (finished) return;
-      finished = true;
-      onFail(0, "network");
-    };
-    xhr.send(JSON.stringify(body));
+    xhr.onerror = function () { finish({ kind: "network" }); };
+    try { xhr.send(JSON.stringify(body)); } catch (e) { finish({ kind: "network" }); }
   }
 
   function extract(text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { return { err: "رد غير مفهوم من المحرك." }; }
-    if (data.error) {
-      return { err: (data.error.message || "خطأ من المحرك") , code: data.error.code };
-    }
+    if (data.error) return { err: data.error.message || "خطأ من المحرك", code: data.error.code };
     if (data.promptFeedback && data.promptFeedback.blockReason) {
       return { err: "المحرك رفض الطلب: " + data.promptFeedback.blockReason };
     }
@@ -237,24 +217,35 @@ a{color:#1f6f5c}
     var c = cands[0];
     var parts = (c.content && c.content.parts) || [];
     var out = "";
-    for (var i = 0; i < parts.length; i++) {
-      if (parts[i] && parts[i].text) out += parts[i].text;
-    }
+    for (var i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) out += parts[i].text;
     out = out.replace(/^\s+|\s+$/g, "");
     if (!out) return { err: "الجواب خاوي" + (c.finishReason ? " (" + c.finishReason + ")" : "") + "." };
     return { text: out };
   }
 
   function callModel(sys, user, onDone, onFail) {
-    post({
-      systemInstruction: { parts: [{ text: sys }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.8, maxOutputTokens: 700, thinkingConfig: { thinkingBudget: 0 } }
-    }, function (raw) {
-      var r = extract(raw);
-      if (r.err) onFail(r.code || 0, r.err);
-      else onDone(r.text);
-    }, onFail);
+    var attempt = 0;
+    function tryNext() {
+      if (stopped) { onFail({ kind: "stop" }); return; }
+      if (attempt >= MODELS.length) { onFail({ kind: "all" }); return; }
+      var mi = (modelIdx + attempt) % MODELS.length;
+      var model = MODELS[mi];
+      attempt++;
+      var gen = { temperature: 0.8, maxOutputTokens: 900 };
+      if (model.indexOf("gemma") !== 0) gen.thinkingConfig = { thinkingBudget: 0 };
+      var body = {
+        systemInstruction: { parts: [{ text: sys }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: gen
+      };
+      postTo(model, body, function (raw) {
+        var r = extract(raw);
+        if (r.err) { tryNext(); return; }
+        modelIdx = mi;
+        onDone(r.text, model);
+      }, function () { tryNext(); });
+    }
+    tryNext();
   }
 
   function esc(s) {
@@ -288,18 +279,8 @@ a{color:#1f6f5c}
 
   function showErr(msg) {
     var e = $("err");
-    e.textContent = msg;
+    e.textContent = msg || "";
     e.style.display = msg ? "block" : "none";
-  }
-
-  function friendly(status, body) {
-    if (status === 0) return "ما قدرناش نتصلو بالمحرك. شوف الكونيكسيون وعاود.";
-    if (status === 400) return "المفتاح ولا الطلب فيه مشكل (400).";
-    if (status === 401 || status === 403) return "المفتاح ماشي صحيح ولا مسدود (" + status + ").";
-    if (status === 429) return "وصلنا للحد المجاني ديال دابا (429). تسنى شوية وعاود.";
-    if (status === 404) return "الموديل مالقيناهش (404).";
-    if (status >= 500) return "المحرك عندو مشكل دابا (" + status + "). عاود من بعد.";
-    return "خطأ " + status + ": " + trim(body, 120);
   }
 
   function runStage(i, req, results, onDone) {
@@ -307,31 +288,20 @@ a{color:#1f6f5c}
     var el = document.getElementById("stage-" + role.id);
     el.className = "stage";
     setState(role, "run", 'كيخدم<span class="dots"></span>');
-
     var user = role.build(req, results);
-    var attempt = 0;
 
-    function go() {
-      if (stopped) { setState(role, "", "توقف"); onDone(null); return; }
-      callModel(role.sys, user, function (text) {
-        results[role.id] = text;
-        setBody(role, text, false);
-        setState(role, "", "سالا");
-        if (role.id === "final") renderFinal(text);
-        window.setTimeout(function () { onDone(text); }, 900);
-      }, function (status, msg) {
-        if (status === 429 && attempt < 2) {
-          attempt++;
-          setState(role, "run", "الحد، كنينتظرو " + (attempt * 10) + " ثانية");
-          window.setTimeout(go, attempt * 10000);
-          return;
-        }
-        setBody(role, friendly(status, msg), true);
-        setState(role, "", "خطأ");
-        onDone(null);
-      });
-    }
-    go();
+    callModel(role.sys, user, function (text, model) {
+      results[role.id] = text;
+      setBody(role, text, false);
+      setState(role, "", "سالا · " + model.replace("gemini-", ""));
+      if (role.id === "final") renderFinal(text);
+      window.setTimeout(function () { onDone(true); }, 400);
+    }, function (err) {
+      if (err.kind === "stop") { setState(role, "", "توقف"); onDone(false); return; }
+      setBody(role, "هاد المرحلة ما نجحتش. الموديلات كلها ما جاوبوش دابا (ولا المفتاح فيه مشكل). تسنى شوية وعاود.", true);
+      setState(role, "", "خطأ");
+      onDone(false);
+    });
   }
 
   function renderFinal(text) {
@@ -359,11 +329,12 @@ a{color:#1f6f5c}
     ta.style.left = "-9999px";
     document.body.appendChild(ta);
     ta.select();
-    ta.setSelectionRange(0, text.length);
+    try { ta.setSelectionRange(0, text.length); } catch (e) {}
     var ok = false;
     try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
     document.body.removeChild(ta);
-    if (ok) done(); else window.prompt("انسخ النص من هنا:", text);
+    if (ok) done();
+    else { try { window.prompt("انسخ النتيجة من هنا:", text); } catch (e2) {} }
   }
 
   function start() {
@@ -390,20 +361,20 @@ a{color:#1f6f5c}
     var results = {};
     var i2 = 0;
 
-    function next() {
-      if (stopped || i2 >= ROLES.length) { finish(); return; }
-      var role = ROLES[i2];
-      i2++;
-      runStage(i2 - 1, req, results, function () {
-        if (stopped) { finish(); return; }
-        next();
-      });
-    }
-
     function finish() {
       running = false;
       $("run").disabled = false;
       $("stop").style.display = "none";
+    }
+
+    function next() {
+      if (stopped || i2 >= ROLES.length) { finish(); return; }
+      var idx = i2;
+      i2++;
+      runStage(idx, req, results, function (ok) {
+        if (!ok) { finish(); return; }
+        next();
+      });
     }
 
     next();
